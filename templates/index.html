@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Multi-Agent Coding Assistant</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css"/>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f8; color: #1a1a2e; min-height: 100vh; }
+
+        header {
+            background: linear-gradient(135deg, #667eea, #764ba2, #f093fb, #667eea);
+            background-size: 300% 300%;
+            animation: gradMove 6s ease infinite;
+            padding: 28px 30px 22px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+        @keyframes gradMove { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+        header::before {
+            content:''; position:absolute; top:-60px; left:-60px;
+            width:200px; height:200px; background:rgba(255,255,255,0.08);
+            border-radius:50%; animation:blob 8s ease-in-out infinite;
+        }
+        header::after {
+            content:''; position:absolute; bottom:-40px; right:-40px;
+            width:160px; height:160px; background:rgba(255,255,255,0.06);
+            border-radius:50%; animation:blob 10s ease-in-out infinite reverse;
+        }
+        @keyframes blob { 0%,100%{transform:scale(1) translate(0,0)} 50%{transform:scale(1.3) translate(20px,10px)} }
+
+        .header-title { font-size:2rem; font-weight:800; color:#fff; letter-spacing:1px; position:relative; z-index:1; }
+        .header-sub { font-size:0.85rem; color:rgba(255,255,255,0.85); margin-top:6px; position:relative; z-index:1; }
+        .header-credit { font-size:0.75rem; color:rgba(255,255,255,0.65); margin-top:8px; position:relative; z-index:1; font-style:italic; letter-spacing:0.5px; }
+        .typed-cursor { display:inline-block; width:2px; height:1.8rem; background:#fff; margin-left:4px; vertical-align:middle; animation:blink 0.8s step-end infinite; }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+        .container { max-width:1300px; margin:0 auto; padding:24px 20px; }
+
+        .input-card {
+            background:#fff; border:1px solid #e0e0e0; border-radius:14px;
+            padding:24px; margin-bottom:20px;
+            box-shadow:0 2px 12px rgba(102,126,234,0.08); animation:fadeUp 0.5s ease;
+        }
+        @keyframes fadeUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+        .input-card label { font-size:0.9rem; font-weight:600; color:#444; display:block; margin-bottom:10px; }
+
+        textarea {
+            width:100%; height:100px; border:1.5px solid #ddd; border-radius:8px;
+            font-size:0.95rem; padding:12px; resize:none; outline:none;
+            color:#1a1a2e; background:#fafafa; transition:border 0.2s, box-shadow 0.2s;
+            font-family:'Segoe UI', sans-serif;
+        }
+        textarea:focus { border-color:#667eea; background:#fff; box-shadow:0 0 0 3px rgba(102,126,234,0.12); }
+        textarea::placeholder { color:#bbb; }
+
+        .input-actions { display:flex; gap:10px; margin-top:12px; }
+        .btn { padding:10px 22px; border-radius:8px; font-size:0.9rem; font-weight:600; cursor:pointer; border:none; transition:all 0.2s; }
+        .btn-primary {
+            background:linear-gradient(135deg,#667eea,#764ba2); color:#fff; flex:1;
+            position:relative; overflow:hidden;
+        }
+        .btn-primary:hover { transform:translateY(-1px); box-shadow:0 6px 20px rgba(102,126,234,0.35); }
+        .btn-primary:disabled { opacity:0.6; cursor:not-allowed; transform:none; }
+        .btn-clear { background:#fff; color:#888; border:1.5px solid #ddd; }
+        .btn-clear:hover { background:#fff0f0; color:#e74c3c; border-color:#e74c3c; }
+
+        .progress-card {
+            display:none; background:#fff; border:1px solid #e0e0e0; border-radius:14px;
+            padding:24px; margin-bottom:20px; box-shadow:0 2px 12px rgba(102,126,234,0.08);
+        }
+        .progress-card h3 { font-size:0.95rem; font-weight:600; color:#555; margin-bottom:16px; }
+        .steps { display:flex; flex-direction:column; gap:10px; }
+        .step {
+            display:flex; align-items:center; gap:14px; padding:13px 16px;
+            border-radius:10px; border:1.5px solid #eee; background:#fafafa; transition:all 0.3s;
+        }
+        .step.active { border-color:#667eea; background:#f0efff; box-shadow:0 2px 10px rgba(102,126,234,0.15); }
+        .step.done { border-color:#27ae60; background:#f0fff6; }
+        .step-label { font-size:0.88rem; font-weight:600; color:#333; }
+        .step-sub { font-size:0.78rem; color:#aaa; margin-top:2px; }
+        .step-right { margin-left:auto; font-size:1rem; }
+        .spinner { width:18px; height:18px; border:2px solid #e0e0e0; border-top-color:#667eea; border-radius:50%; animation:spin 0.7s linear infinite; }
+        @keyframes spin { to{transform:rotate(360deg)} }
+
+        .results-section { display:none; }
+
+        /* TABS */
+        .tabs {
+            display:flex; gap:4px; background:#fff;
+            border:1px solid #e0e0e0; border-radius:14px 14px 0 0;
+            padding:12px 16px 0; border-bottom:none;
+            box-shadow:0 2px 12px rgba(102,126,234,0.08);
+        }
+        .tab-btn {
+            padding:9px 18px; border-radius:8px 8px 0 0; font-size:0.85rem; font-weight:600;
+            cursor:pointer; border:none; background:transparent; color:#888; transition:all 0.2s;
+            border-bottom:2px solid transparent;
+        }
+        .tab-btn:hover { color:#667eea; background:#f5f4ff; }
+        .tab-btn.active { color:#667eea; border-bottom:2px solid #667eea; background:#f5f4ff; }
+        .tab-content {
+            background:#fff; border:1px solid #e0e0e0; border-top:none;
+            border-radius:0 0 14px 14px; box-shadow:0 2px 12px rgba(102,126,234,0.08);
+            margin-bottom:20px; overflow:hidden;
+        }
+        .tab-panel { display:none; padding:20px; }
+        .tab-panel.active { display:block; }
+
+        /* LIVE PREVIEW */
+        .preview-toolbar {
+            display:flex; align-items:center; gap:8px; padding:10px 14px;
+            background:#f8f8f8; border-bottom:1px solid #eee;
+        }
+        .pdot { width:11px; height:11px; border-radius:50%; }
+        .pdot.r{background:#ff5f57} .pdot.y{background:#febc2e} .pdot.g{background:#28c840}
+        .preview-url { flex:1; background:#fff; border:1px solid #ddd; border-radius:6px; padding:5px 12px; font-size:0.8rem; color:#888; font-family:monospace; }
+        .pulse-dot { display:inline-block; width:8px; height:8px; background:#38ef7d; border-radius:50%; animation:pulse 1.5s ease infinite; }
+        @keyframes pulse { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.5);opacity:0.6} }
+        .preview-iframe { width:100%; height:500px; border:none; display:block; background:#fff; }
+        .no-preview { text-align:center; padding:60px 20px; color:#bbb; font-size:0.9rem; }
+        .no-preview span { font-size:2.5rem; display:block; margin-bottom:12px; }
+
+        /* HOW IT WORKS */
+        .how-section { padding: 24px; }
+        .how-title { font-size:1rem; font-weight:700; color:#444; margin-bottom:6px; }
+        .how-sub { font-size:0.82rem; color:#999; margin-bottom:28px; }
+
+        .flow-wrapper {
+            display:flex; align-items:center; justify-content:center;
+            gap:0; flex-wrap:wrap; margin-bottom:32px;
+        }
+        .flow-node {
+            display:flex; flex-direction:column; align-items:center;
+            background:#fff; border:1.5px solid #e0e0e0; border-radius:14px;
+            padding:18px 20px; width:165px; text-align:center;
+            box-shadow:0 2px 10px rgba(102,126,234,0.08);
+            transition:transform 0.2s, box-shadow 0.2s;
+        }
+        .flow-node:hover { transform:translateY(-4px); box-shadow:0 8px 24px rgba(102,126,234,0.18); }
+        .flow-node.highlight { border-color:#667eea; background:linear-gradient(135deg,#f5f4ff,#fdf4ff); }
+        .flow-icon { font-size:1.8rem; margin-bottom:8px; }
+        .flow-label { font-size:0.82rem; font-weight:700; color:#333; }
+        .flow-desc { font-size:0.74rem; color:#999; margin-top:4px; line-height:1.4; }
+
+        .flow-arrow {
+            font-size:1.4rem; color:#667eea; margin:0 6px; font-weight:700;
+            animation:arrowPulse 1.5s ease-in-out infinite;
+        }
+        @keyframes arrowPulse { 0%,100%{opacity:1;transform:translateX(0)} 50%{opacity:0.5;transform:translateX(4px)} }
+
+        .how-steps { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+        .how-step-card {
+            display:flex; gap:14px; align-items:flex-start;
+            background:#fafafa; border:1px solid #eee; border-radius:12px; padding:16px;
+        }
+        .how-step-num {
+            min-width:32px; height:32px; border-radius:50%;
+            background:linear-gradient(135deg,#667eea,#764ba2);
+            color:#fff; font-size:0.82rem; font-weight:700;
+            display:flex; align-items:center; justify-content:center;
+        }
+        .how-step-title { font-size:0.88rem; font-weight:600; color:#333; margin-bottom:4px; }
+        .how-step-desc { font-size:0.8rem; color:#888; line-height:1.5; }
+
+        /* REASK */
+        .reask-card {
+            background:#fff; border:1px solid #e0e0e0; border-radius:14px;
+            padding:20px 24px; margin-bottom:20px;
+            box-shadow:0 2px 12px rgba(102,126,234,0.08);
+        }
+        .reask-card h3 { font-size:0.82rem; font-weight:700; color:#aaa; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:12px; }
+        .reask-row { display:flex; gap:10px; align-items:flex-start; }
+        .reask-row textarea { height:60px; font-size:0.88rem; }
+        .btn-reask {
+            background:#fff; color:#667eea; border:1.5px solid #667eea;
+            white-space:nowrap; padding:10px 18px; border-radius:8px;
+            font-size:0.88rem; font-weight:600; cursor:pointer; transition:all 0.2s;
+        }
+        .btn-reask:hover { background:#f0efff; transform:translateY(-1px); }
+
+        /* MAIN GRID */
+        .main-grid { display:grid; grid-template-columns:210px 1fr; gap:16px; }
+        .file-tree-card {
+            background:#fff; border:1px solid #e0e0e0; border-radius:14px;
+            padding:16px; height:fit-content; position:sticky; top:16px;
+            box-shadow:0 2px 12px rgba(102,126,234,0.08);
+        }
+        .file-tree-card h3 { font-size:0.78rem; font-weight:700; color:#aaa; text-transform:uppercase; letter-spacing:0.8px; margin-bottom:12px; }
+        .file-item {
+            display:flex; align-items:center; gap:8px; padding:8px 10px;
+            border-radius:7px; cursor:pointer; font-size:0.84rem; color:#555;
+            transition:all 0.15s; margin-bottom:3px;
+        }
+        .file-item:hover { background:#f0efff; color:#667eea; }
+        .file-item.active { background:linear-gradient(135deg,#667eea22,#764ba222); color:#667eea; font-weight:600; border-left:3px solid #667eea; padding-left:7px; }
+
+        .editor-card { background:#fff; border:1px solid #e0e0e0; border-radius:14px; overflow:hidden; box-shadow:0 2px 12px rgba(102,126,234,0.08); }
+        .editor-topbar { display:flex; align-items:center; gap:7px; padding:10px 16px; background:#f8f8f8; border-bottom:1px solid #eee; }
+        .edot { width:11px; height:11px; border-radius:50%; }
+        .edot.r{background:#ff5f57} .edot.y{background:#febc2e} .edot.g{background:#28c840}
+        .editor-fname { margin-left:8px; font-size:0.8rem; color:#999; font-family:monospace; }
+        pre.code-view { margin:0; max-height:460px; overflow-y:auto; font-size:0.82rem; }
+        pre.code-view code { border-radius:0 !important; font-size:0.82rem; }
+
+        /* PLAN/ARCH */
+        .info-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+        .info-card { background:#fafafa; border:1px solid #eee; border-radius:12px; padding:20px; }
+        .info-card h3 { font-size:0.78rem; font-weight:700; color:#aaa; text-transform:uppercase; letter-spacing:0.8px; margin-bottom:12px; }
+        .info-card pre { font-size:0.82rem; white-space:pre-wrap; word-break:break-word; color:#444; max-height:300px; overflow-y:auto; line-height:1.6; }
+
+        .download-row { display:flex; justify-content:flex-end; margin-bottom:30px; }
+        .btn-download {
+            background:linear-gradient(135deg,#11998e,#38ef7d); color:#fff;
+            padding:12px 30px; border-radius:8px; font-size:0.9rem; font-weight:700;
+            border:none; cursor:pointer; transition:all 0.2s;
+            box-shadow:0 4px 14px rgba(56,239,125,0.3);
+        }
+        .btn-download:hover { transform:translateY(-2px); box-shadow:0 6px 20px rgba(56,239,125,0.4); }
+
+        ::-webkit-scrollbar{width:5px;height:5px} ::-webkit-scrollbar-track{background:#f5f5f5} ::-webkit-scrollbar-thumb{background:#ccc;border-radius:3px} ::-webkit-scrollbar-thumb:hover{background:#667eea}
+        @media(max-width:768px){ .main-grid{grid-template-columns:1fr} .info-grid{grid-template-columns:1fr} .how-steps{grid-template-columns:1fr} .flow-wrapper{gap:8px} .header-title{font-size:1.4rem} }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="header-title">🤖 <span id="typedTitle"></span><span class="typed-cursor"></span></div>
+    <div class="header-sub">LangGraph &nbsp;·&nbsp; Groq &nbsp;·&nbsp; Llama 3.3 &nbsp;·&nbsp; Planner → Architect → Coder</div>
+    <div class="header-credit">Designed &amp; Developed by CVA</div>
+</header>
+
+<div class="container">
+
+    <!-- INPUT -->
+    <div class="input-card">
+        <label>Describe your project</label>
+        <textarea id="userRequest" placeholder="e.g. Build a calculator web app with add, subtract, multiply and divide buttons."></textarea>
+        <div class="input-actions">
+            <button class="btn btn-primary" id="generateBtn" onclick="generateProject()">🚀 Generate Project</button>
+            <button class="btn btn-clear" onclick="clearAll()">✕ Clear</button>
+        </div>
+    </div>
+
+    <!-- PROGRESS -->
+    <div class="progress-card" id="progressCard">
+        <h3>⚡ Agents working on your project...</h3>
+        <div class="steps">
+            <div class="step" id="step1">
+                <div><div class="step-label">🧠 Planner Agent</div><div class="step-sub">Analyzing request and creating project plan</div></div>
+                <div class="step-right" id="st1">—</div>
+            </div>
+            <div class="step" id="step2">
+                <div><div class="step-label">🏗️ Architect Agent</div><div class="step-sub">Breaking plan into file-by-file engineering tasks</div></div>
+                <div class="step-right" id="st2">—</div>
+            </div>
+            <div class="step" id="step3">
+                <div><div class="step-label">💻 Coder Agent</div><div class="step-sub">Writing complete code for each file</div></div>
+                <div class="step-right" id="st3">—</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div class="results-section" id="resultsSection">
+
+        <!-- TABS -->
+        <div class="tabs">
+            <button class="tab-btn active" id="tbtn-code" onclick="switchTab('code',this)">💻 Code Editor</button>
+            <button class="tab-btn" id="tbtn-preview" onclick="switchTab('preview',this)">🌐 Live Preview</button>
+            <button class="tab-btn" id="tbtn-plan" onclick="switchTab('plan',this)">📋 Plan & Architecture</button>
+            <button class="tab-btn" id="tbtn-how" onclick="switchTab('how',this)">❓ How It Works</button>
+        </div>
+
+        <div class="tab-content">
+
+            <!-- CODE EDITOR -->
+            <div class="tab-panel active" id="tab-code">
+                <div class="main-grid">
+                    <div class="file-tree-card">
+                        <h3>Project Files</h3>
+                        <div id="fileTree"></div>
+                    </div>
+                    <div class="editor-card">
+                        <div class="editor-topbar">
+                            <div class="edot r"></div><div class="edot y"></div><div class="edot g"></div>
+                            <span class="editor-fname" id="editorFname">select a file</span>
+                        </div>
+                        <pre class="code-view"><code id="codeDisplay">// Select a file from the tree on the left</code></pre>
+                    </div>
+                </div>
+            </div>
+
+            <!-- LIVE PREVIEW -->
+            <div class="tab-panel" id="tab-preview">
+                <div class="preview-toolbar">
+                    <div class="pdot r"></div><div class="pdot y"></div><div class="pdot g"></div>
+                    <div class="preview-url" id="previewUrl">preview — generated project</div>
+                    <span class="pulse-dot"></span>
+                    <span style="font-size:0.78rem;color:#aaa;">live</span>
+                </div>
+                <div id="previewContainer">
+                    <div class="no-preview"><span>🌐</span>Generate a project to see the live preview here</div>
+                </div>
+            </div>
+
+            <!-- PLAN & ARCH -->
+            <div class="tab-panel" id="tab-plan">
+                <div class="info-grid">
+                    <div class="info-card"><h3>Project Plan</h3><pre id="projectPlan"></pre></div>
+                    <div class="info-card"><h3>Architecture</h3><pre id="architecture"></pre></div>
+                </div>
+            </div>
+
+            <!-- HOW IT WORKS -->
+            <div class="tab-panel" id="tab-how">
+                <div class="how-section">
+                    <div class="how-title">How the Multi-Agent System Works</div>
+                    <div class="how-sub">3 specialized AI agents collaborate to turn your plain English description into a working coded project</div>
+
+                    <!-- FLOW DIAGRAM -->
+                    <div class="flow-wrapper">
+                        <div class="flow-node">
+                            <div class="flow-icon">🧑‍💻</div>
+                            <div class="flow-label">You</div>
+                            <div class="flow-desc">Type a plain English project description</div>
+                        </div>
+                        <div class="flow-arrow">→</div>
+                        <div class="flow-node highlight">
+                            <div class="flow-icon">🧠</div>
+                            <div class="flow-label">Planner Agent</div>
+                            <div class="flow-desc">Creates project plan & list of files needed</div>
+                        </div>
+                        <div class="flow-arrow">→</div>
+                        <div class="flow-node highlight">
+                            <div class="flow-icon">🏗️</div>
+                            <div class="flow-label">Architect Agent</div>
+                            <div class="flow-desc">Breaks plan into file-by-file engineering tasks</div>
+                        </div>
+                        <div class="flow-arrow">→</div>
+                        <div class="flow-node highlight">
+                            <div class="flow-icon">💻</div>
+                            <div class="flow-label">Coder Agent</div>
+                            <div class="flow-desc">Writes complete working code for every file</div>
+                        </div>
+                        <div class="flow-arrow">→</div>
+                        <div class="flow-node">
+                            <div class="flow-icon">📦</div>
+                            <div class="flow-label">Your Project</div>
+                            <div class="flow-desc">Download as ZIP & run locally</div>
+                        </div>
+                    </div>
+
+                    <!-- STEP BY STEP -->
+                    <div class="how-steps">
+                        <div class="how-step-card">
+                            <div class="how-step-num">1</div>
+                            <div>
+                                <div class="how-step-title">Describe your project</div>
+                                <div class="how-step-desc">Type what you want to build in plain English. Be as specific as possible — mention the tech stack, features, or style you want.</div>
+                            </div>
+                        </div>
+                        <div class="how-step-card">
+                            <div class="how-step-num">2</div>
+                            <div>
+                                <div class="how-step-title">Planner Agent thinks</div>
+                                <div class="how-step-desc">The Planner reads your request and produces a structured project plan — project name, description, and a list of all files needed.</div>
+                            </div>
+                        </div>
+                        <div class="how-step-card">
+                            <div class="how-step-num">3</div>
+                            <div>
+                                <div class="how-step-title">Architect Agent designs</div>
+                                <div class="how-step-desc">The Architect takes the plan and breaks it down file-by-file — specifying what each file does, what functions it needs, and what it imports.</div>
+                            </div>
+                        </div>
+                        <div class="how-step-card">
+                            <div class="how-step-num">4</div>
+                            <div>
+                                <div class="how-step-title">Coder Agent writes code</div>
+                                <div class="how-step-desc">The Coder generates complete, working code for each file based on the architect's instructions. All files are written one by one.</div>
+                            </div>
+                        </div>
+                        <div class="how-step-card">
+                            <div class="how-step-num">5</div>
+                            <div>
+                                <div class="how-step-title">Preview your project</div>
+                                <div class="how-step-desc">If your project has HTML/CSS/JS, click the Live Preview tab to see it rendered instantly right here in the browser.</div>
+                            </div>
+                        </div>
+                        <div class="how-step-card">
+                            <div class="how-step-num">6</div>
+                            <div>
+                                <div class="how-step-title">Modify & Download</div>
+                                <div class="how-step-desc">Not happy? Use the Modify & Regenerate box to refine. When done, download the full project as a ZIP file and run it locally.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+
+        <!-- REASK -->
+        <div class="reask-card">
+            <h3>Modify & Regenerate</h3>
+            <div class="reask-row">
+                <textarea id="reaskInput" placeholder="e.g. Add a dark mode toggle, use React instead of plain HTML, add form validation..."></textarea>
+                <button class="btn-reask" onclick="reaskProject()">↻ Modify & Regenerate</button>
+            </div>
+        </div>
+
+        <!-- DOWNLOAD -->
+        <div class="download-row">
+            <button class="btn-download" onclick="downloadProject()">⬇ Download Project as ZIP</button>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    let generatedFiles = {};
+
+    /* TYPING ANIMATION */
+    const titleText = "Multi-Agent Coding Assistant";
+    let ti = 0;
+    function typeTitle() {
+        if (ti <= titleText.length) {
+            document.getElementById('typedTitle').textContent = titleText.slice(0, ti++);
+            setTimeout(typeTitle, 60);
+        }
+    }
+    typeTitle();
+
+    function getIcon(f) {
+        if (f.endsWith('.py')) return '🐍';
+        if (f.endsWith('.html')) return '🌐';
+        if (f.endsWith('.css')) return '🎨';
+        if (f.endsWith('.js')) return '⚡';
+        if (f.endsWith('.json')) return '{}';
+        if (f.endsWith('.md')) return '📝';
+        return '📄';
+    }
+
+    function getLang(f) {
+        if (f.endsWith('.py')) return 'python';
+        if (f.endsWith('.html')) return 'html';
+        if (f.endsWith('.css')) return 'css';
+        if (f.endsWith('.js')) return 'javascript';
+        if (f.endsWith('.json')) return 'json';
+        return 'plaintext';
+    }
+
+    function switchTab(name, btn) {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        document.getElementById('tab-' + name).classList.add('active');
+        btn.classList.add('active');
+    }
+
+    function setStep(n, state) {
+        const el = document.getElementById('step' + n);
+        const st = document.getElementById('st' + n);
+        el.className = 'step';
+        if (state === 'active') { el.classList.add('active'); st.innerHTML = '<div class="spinner"></div>'; }
+        else if (state === 'done') { el.classList.add('done'); st.textContent = '✓'; }
+        else { st.textContent = '—'; }
+    }
+
+    function clearAll() {
+        document.getElementById('userRequest').value = '';
+        document.getElementById('reaskInput').value = '';
+        document.getElementById('resultsSection').style.display = 'none';
+        document.getElementById('progressCard').style.display = 'none';
+        generatedFiles = {};
+        setStep(1,'idle'); setStep(2,'idle'); setStep(3,'idle');
+    }
+
+    /* BUILD SELF-CONTAINED HTML BLOB FOR IFRAME */
+    function buildLivePreview() {
+        const files = generatedFiles;
+        const htmlKey = Object.keys(files).find(f => f.endsWith('.html'));
+        const cssKey  = Object.keys(files).find(f => f.endsWith('.css'));
+        const jsKey   = Object.keys(files).find(f => f.endsWith('.js'));
+
+        if (!htmlKey && !cssKey && !jsKey) {
+            document.getElementById('previewContainer').innerHTML =
+                `<div class="no-preview"><span>⚠️</span>No HTML/CSS/JS files found.<br><small style="color:#bbb">This appears to be a backend/Python project — download the ZIP to run it locally.</small></div>`;
+            return;
+        }
+
+        let htmlSrc = htmlKey ? files[htmlKey] : '<!DOCTYPE html><html><head></head><body></body></html>';
+        const cssSrc  = cssKey  ? files[cssKey]  : '';
+        const jsSrc   = jsKey   ? files[jsKey]   : '';
+
+        /* Inject CSS inline into <head> */
+        if (cssSrc) {
+            if (htmlSrc.includes('</head>')) {
+                htmlSrc = htmlSrc.replace('</head>', `<style>${cssSrc}</style></head>`);
+            } else {
+                htmlSrc = `<style>${cssSrc}</style>` + htmlSrc;
+            }
+        }
+
+        /* Inject JS inline before </body> or at end */
+        if (jsSrc) {
+            if (htmlSrc.includes('</body>')) {
+                htmlSrc = htmlSrc.replace('</body>', `<script>${jsSrc}<\/script></body>`);
+            } else {
+                htmlSrc += `<script>${jsSrc}<\/script>`;
+            }
+        }
+
+        /* Remove any external file references that would fail in iframe */
+        htmlSrc = htmlSrc
+            .replace(/<link[^>]+href=["'][^"']*\.css["'][^>]*>/gi, '')
+            .replace(/<script[^>]+src=["'][^"']*\.js["'][^>]*><\/script>/gi, '');
+
+        document.getElementById('previewUrl').textContent = htmlKey || 'preview';
+        document.getElementById('previewContainer').innerHTML =
+            `<iframe class="preview-iframe" id="liveFrame" sandbox="allow-scripts"></iframe>`;
+
+        /* Use srcdoc for reliable rendering — avoids all cross-origin issues */
+        const iframe = document.getElementById('liveFrame');
+        iframe.srcdoc = htmlSrc;
+    }
+
+    function buildResults(data) {
+        generatedFiles = data.generated_files || {};
+        document.getElementById('projectPlan').textContent = data.project_plan || '';
+        document.getElementById('architecture').textContent = data.architecture || '';
+
+        const tree = document.getElementById('fileTree');
+        tree.innerHTML = '';
+        Object.keys(generatedFiles).forEach((fname, i) => {
+            const item = document.createElement('div');
+            item.className = 'file-item' + (i === 0 ? ' active' : '');
+            item.innerHTML = `<span>${getIcon(fname)}</span><span>${fname}</span>`;
+            item.onclick = () => selectFile(fname);
+            tree.appendChild(item);
+        });
+
+        const first = Object.keys(generatedFiles)[0];
+        if (first) selectFile(first);
+
+        buildLivePreview();
+
+        document.getElementById('progressCard').style.display = 'none';
+        document.getElementById('resultsSection').style.display = 'block';
+        document.getElementById('generateBtn').disabled = false;
+    }
+
+    async function generateProject() {
+        const req = document.getElementById('userRequest').value.trim();
+        if (!req) { alert('Please describe your project first!'); return; }
+
+        document.getElementById('generateBtn').disabled = true;
+        document.getElementById('progressCard').style.display = 'block';
+        document.getElementById('resultsSection').style.display = 'none';
+        setStep(1,'active'); setStep(2,'idle'); setStep(3,'idle');
+
+        setTimeout(() => { setStep(1,'done'); setStep(2,'active'); }, 4000);
+        setTimeout(() => { setStep(2,'done'); setStep(3,'active'); }, 9000);
+
+        try {
+            const res = await fetch('/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_request: req })
+            });
+            const data = await res.json();
+            if (data.error) {
+                alert('Error: ' + data.error);
+                document.getElementById('generateBtn').disabled = false;
+                document.getElementById('progressCard').style.display = 'none';
+                return;
+            }
+            setStep(3,'done');
+            setTimeout(() => buildResults(data), 600);
+        } catch(e) {
+            alert('Something went wrong: ' + e.message);
+            document.getElementById('generateBtn').disabled = false;
+            document.getElementById('progressCard').style.display = 'none';
+        }
+    }
+
+    async function reaskProject() {
+        const mod = document.getElementById('reaskInput').value.trim();
+        const original = document.getElementById('userRequest').value.trim();
+        if (!mod) { alert('Please describe what you want to change!'); return; }
+        document.getElementById('userRequest').value = original + '\n\nModification: ' + mod;
+        document.getElementById('reaskInput').value = '';
+        generateProject();
+    }
+
+    function selectFile(fname) {
+        document.querySelectorAll('.file-item').forEach(el => {
+            el.classList.remove('active');
+            if (el.querySelector('span:last-child').textContent === fname) el.classList.add('active');
+        });
+        document.getElementById('editorFname').textContent = fname;
+        const code = document.getElementById('codeDisplay');
+        code.className = 'language-' + getLang(fname);
+        code.textContent = generatedFiles[fname] || '// empty';
+        hljs.highlightElement(code);
+    }
+
+    async function downloadProject() {
+        const res = await fetch('/download', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ generated_files: generatedFiles })
+        });
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'generated_project.zip'; a.click();
+        URL.revokeObjectURL(url);
+    }
+</script>
+</body>
+</html>
